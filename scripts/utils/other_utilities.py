@@ -211,8 +211,7 @@ def converti_exr_a_png_16bit(cartella_sorgente, cartella_destinazione):
     file_convertiti = 0
     print(f"Read from folder: {cartella_sorgente}")
     
-    if not os.path.exists(cartella_destinazione):
-        os.makedirs(cartella_destinazione)
+    os.makedirs(cartella_destinazione, exist_ok=True)
 
     files_exr = [f for f in os.listdir(cartella_sorgente) if f.lower().endswith('.exr')]
         
@@ -332,8 +331,7 @@ def optimize_caption_files(
     Resolution,
       Material Type activation, and any seed parameter.
     """
-    if not os.path.exists(cartella_destinazione):
-        os.makedirs(cartella_destinazione)
+    os.makedirs(cartella_destinazione, exist_ok=True)
 
     print(f"Working on folder: {cartella_sorgente}")
 

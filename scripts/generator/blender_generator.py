@@ -579,6 +579,8 @@ def export_maps_via_render(obj, filepath_heightmap, filepath_splatmap, res_x, re
     
     scene.render.image_settings.file_format = 'OPEN_EXR'
     scene.render.filepath = filepath_heightmap
+
+    os.makedirs(filepath_heightmap, exist_ok=True)
     
     bpy.ops.render.render(write_still=True)
     print(f"Heightmap salvata in: {filepath_heightmap}")
