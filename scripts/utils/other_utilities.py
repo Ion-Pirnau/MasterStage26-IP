@@ -5,6 +5,7 @@ import re
 from tqdm import tqdm
 import numpy as np
 from utils.utils_method import path_exists
+import imageio
 import imageio.v3 as iio
 import csv
 import os
@@ -214,12 +215,19 @@ def converti_exr_a_png_16bit(cartella_sorgente, cartella_destinazione):
     os.makedirs(cartella_destinazione, exist_ok=True)
 
     files_exr = [f for f in os.listdir(cartella_sorgente) if f.lower().endswith('.exr')]
+
+    try:
+        imageio.plugins.freeimage.get_freeimage_lib()
+    except Exception:
+        print("Downloading FreeImage plugin...")
+        imageio.plugins.freeimage.download()
+
         
     for nome_file in tqdm(files_exr, desc="Conversion EXR -> PNG", unit="file"):
         percorso_exr = os.path.join(cartella_sorgente, nome_file)
         try:
             # Usa ImageIO per leggere l'EXR (Non fallisce mai)
-            img_exr = iio.imread(percorso_exr)
+            img_exr = iio.imread(percorso_exr, plugin="EXR-FI")
                 
             # Estrae il singolo canale (solitamente R) se è multicanale
             if len(img_exr.shape) == 3:

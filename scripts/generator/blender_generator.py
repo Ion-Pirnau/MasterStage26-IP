@@ -576,11 +576,9 @@ def export_maps_via_render(obj, filepath_heightmap, filepath_splatmap, res_x, re
     
     # Imposta lo switch del materiale su False (Heightmap)
     mod[material_socket_id] = False 
-    
+
     scene.render.image_settings.file_format = 'OPEN_EXR'
     scene.render.filepath = filepath_heightmap
-
-    os.makedirs(filepath_heightmap, exist_ok=True)
     
     bpy.ops.render.render(write_still=True)
     print(f"Heightmap salvata in: {filepath_heightmap}")
@@ -726,6 +724,7 @@ def generate_terrain():
             print(f"Mesh OFF saved in {off_path}")
 
         if settings["export_heightmap_exr_with_splat"]:
+            os.makedirs(get_full_path(settings["output_folder_heightmap_exr"]), exist_ok=True)
             export_maps_via_render(terrain_obj,
                                    get_full_path(settings["output_folder_heightmap_exr"], f"{NAME_HEIGHTMAPS}{i:04d}.{EXTENSION_HEIGHTMAP_EXR}"),
                                    get_full_path(settings["output_folder_splatmap_png"], f"{NAME_GENERATED_TERRAIN}{i:04d}.{EXTENSION_RENDERING}"),
