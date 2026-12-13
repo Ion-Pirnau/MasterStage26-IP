@@ -77,7 +77,7 @@ NAME_GENERATED_TERRAIN = "newterrain_"
 EXTENSION_RENDERING = "png"
 INBLEND_IMAGE_NAME = "Heightmap_Export"
 FILE_FORMAT_IMG = "OPEN_EXR"
-NAME_HEIGHTMAPS = "heightmap10_"
+NAME_HEIGHTMAPS = "heightmap11_"
 NAME_HILLSHADE = "hillshade_"
 EXTENSION_HEIGHTMAP_EXR = "exr"
 EXTENSION_HEIGHTMAP_ASC = "asc"
@@ -91,6 +91,7 @@ VIEWER_BLEND_IMG_IN = get_full_path("data", "viewer_blend")
 VIEWER_BLEND_IMG_OUT = get_full_path("data", "viewer_blend")
 
 # FOR STABLE DIFFUSION MODEL XL
+PATH_RENDERS = "data/renders"
 PATH_FOLDER_SDXL = "data/renders/sdxl_img"
 PATH_FOLDER_GAN = "data/renders/gan_img"
 PATH_CAPTIONS_IMG = "data/heightmaps/captions_img"

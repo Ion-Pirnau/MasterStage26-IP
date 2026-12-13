@@ -12,6 +12,9 @@ import os
 import matplotlib.pyplot as plt
 import shutil
 from sklearn.cluster import KMeans
+import matplotlib.pyplot as plt
+from utils.configUtils import CompareConfig
+from utils.utils_method import get_full_path
 
 
 def geotiff_to_off(tif_path, out_path, downsample=1, xy_resolution_meters=10.0, z_scale=1.0) -> bool:
@@ -247,7 +250,7 @@ def converti_exr_a_png_16bit(cartella_sorgente, cartella_destinazione):
                 
             iio.imwrite(percorso_uscita, img_16bit)
                 
-            tqdm.write(f"Converted in PNG 16-bit: {nome_uscita}")
+            #tqdm.write(f"Converted in PNG 16-bit: {nome_uscita}")
             file_convertiti += 1
                 
         except Exception as e:
@@ -884,3 +887,151 @@ def feature_analysis_heightmaps(image_path_source, image_path_destination, targe
         shutil.copy(src_path, dst_path)
 
     print(f"Done! Your new diverse and optimized dataset is ready in: {image_path_destination}")
+
+
+def load_heightmap(prompt_idx: int, seed: int, cfg: CompareConfig) -> np.ndarray:
+    """Load a 16-bit PNG heightmap and normalize it to [0, 1]."""
+    filename = f"{cfg.epoch_name}_p{prompt_idx}_s{seed}{cfg.tag}.png"
+    path = get_full_path(cfg.image_dir, filename)
+    if not os.path.exists(path):
+        raise FileNotFoundError(path)
+    img = iio.imread(path)
+    if img.dtype != np.uint16:
+        raise ValueError(f"{path}: expected a 16-bit PNG, got {img.dtype}")
+    return img.astype(np.float32) / 65535.0
+
+
+def compute_difference(seed: int, cfg: CompareConfig) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Load prompt A and prompt B heightmaps for a given seed and return (a, b, b - a)."""
+    a = load_heightmap(0, seed, cfg)
+    b = load_heightmap(1, seed, cfg)
+    return a, b, b - a
+
+
+def downsample_block_mean(img: np.ndarray, target_size: int) -> np.ndarray:
+    """Downsample an image using block mean (for display only)."""
+    factor = img.shape[0] // target_size
+    cropped = img[: target_size * factor, : target_size * factor]
+    return cropped.reshape(target_size, factor, target_size, factor).mean(axis=(1, 3))
+
+
+def save_pair_figure(seed: int, cfg: CompareConfig) -> None:
+    """Save a triptych figure (A | B | difference) for a single seed."""
+    a, b, diff = compute_difference(seed, cfg)
+    fig, ax = plt.subplots(1, 3, figsize=(10, 3.5))
+
+    ax[0].imshow(a, cmap="gray", vmin=0, vmax=cfg.img_vmax)
+    ax[0].set_title(cfg.label_a, fontsize=9)
+
+    ax[1].imshow(b, cmap="gray", vmin=0, vmax=cfg.img_vmax)
+    ax[1].set_title(cfg.label_b, fontsize=9)
+
+    im = ax[2].imshow(diff, cmap="RdBu_r", vmin=-cfg.diff_limit, vmax=cfg.diff_limit)
+    ax[2].set_title("Difference B - A", fontsize=9)
+
+    for a_ in ax:
+        a_.axis("off")
+
+    cax = ax[2].inset_axes([1.03, 0, 0.04, 1])
+    fig.colorbar(im, cax=cax).ax.tick_params(labelsize=7)
+    fig.suptitle(f"seed {seed}", fontsize=9, y=0.99)
+    plt.subplots_adjust(left=0.01, right=0.92, top=0.84, bottom=0.02, wspace=0.06)
+
+    fig.savefig(get_full_path(cfg.out_dir, f"pair_s{seed}.png"), dpi=200, facecolor="white")
+    plt.close(fig)
+
+
+def save_stack_figure(cfg: CompareConfig) -> None:
+    """Several seeds in one figure: one row (A | B | difference) per seed."""
+    seeds = cfg.show_seeds
+    fig, axs = plt.subplots(len(seeds), 3, figsize=(10, 3.3 * len(seeds)))
+    axs = np.atleast_2d(axs)
+    im = None
+
+    for r, seed in enumerate(seeds):
+        a, b, diff = compute_difference(seed, cfg)
+        axs[r, 0].imshow(a, cmap="gray", vmin=0, vmax=cfg.img_vmax)
+        axs[r, 1].imshow(b, cmap="gray", vmin=0, vmax=cfg.img_vmax)
+        im = axs[r, 2].imshow(diff, cmap="RdBu_r", vmin=-cfg.diff_limit, vmax=cfg.diff_limit)
+        axs[r, 0].text(
+            -0.02, 0.5, f"seed {seed}",
+            transform=axs[r, 0].transAxes,
+            rotation=90, ha="right", va="center", fontsize=9
+        )
+        for c in range(3):
+            axs[r, c].axis("off")
+
+    for c, title in enumerate([cfg.label_a, cfg.label_b, "Difference B - A"]):
+        axs[0, c].set_title(title, fontsize=9)
+
+    plt.subplots_adjust(left=0.03, right=0.9, top=0.96, bottom=0.01, wspace=0.04, hspace=0.04)
+    cax = fig.add_axes([0.915, 0.2, 0.012, 0.6])
+    fig.colorbar(im, cax=cax).ax.tick_params(labelsize=8)
+
+    fig.savefig(get_full_path(cfg.out_dir, "pairs_stack.png"), dpi=200, facecolor="white")
+    plt.close(fig)
+
+
+def save_overview_figure(cfg: CompareConfig) -> None:
+    """Save a grid overview of difference maps for all seeds in cfg.seeds."""
+    seeds = cfg.seeds
+    rows = int(np.ceil(len(seeds) / cfg.grid_cols))
+    h = rows * 1.3 + 1.0
+    fig, axs = plt.subplots(rows, cfg.grid_cols, figsize=(cfg.grid_cols * 1.3, h))
+    axs = np.atleast_2d(axs)
+    im = None
+
+    for k, ax in enumerate(axs.ravel()):
+        ax.axis("off")
+        if k >= len(seeds):
+            continue
+        s = seeds[k]
+        _, _, diff = compute_difference(s, cfg)
+        # downsample only for display (block mean), the difference is already computed
+        small = downsample_block_mean(diff, cfg.overview_size)
+        im = ax.imshow(small, cmap="RdBu_r", vmin=-cfg.diff_limit, vmax=cfg.diff_limit)
+        ax.set_title(f"s{s}", fontsize=6, pad=1)
+
+    cax = fig.add_axes([0.25, 0.5 / h, 0.5, 0.12 / h])
+    cb = fig.colorbar(im, cax=cax, orientation="horizontal")
+    cb.ax.tick_params(labelsize=7)
+    cb.set_label("Difference B - A (normalized scale)", fontsize=7)
+    plt.subplots_adjust(left=0.01, right=0.99, top=0.96, bottom=1.0 / h, wspace=0.03, hspace=0.18)
+
+    fig.savefig(get_full_path(cfg.out_dir, "diff_overview.png"), dpi=200, facecolor="white")
+    plt.close(fig)
+
+
+def run_comparison(cfg: CompareConfig) -> None:
+    """
+    Utility functions to compare pairs of generated heightmaps (same seed, two different prompts).
+
+    For every seed the functions load the two 16-bit PNGs, convert them to the
+    normalized scale [0, 1] (pixel value / 65535) and compute the difference:
+
+        diff = image_B - image_A
+
+    * diff > 0 (red)  : the pixel is HIGHER with prompt B
+    * diff < 0 (blue) : the pixel is LOWER with prompt B
+    * diff = 0 (white): no change
+
+    The colour scale is fixed (default +-0.15) and identical for all seeds, so
+    the intensity of the colours can be compared across different pairs.
+
+    Expected file names (as written by generate_landscape):
+        <epoch>_p0_s<seed><tag>.png   -> prompt A
+        <epoch>_p1_s<seed><tag>.png   -> prompt B
+        e.g. epoch_20_p0_s13ctrl_D.png  and  epoch_20_p1_s13ctrl_D.png
+
+    Outputs (written in cfg.out_dir):
+        pair_s<seed>.png   : A | B | difference, one figure per seed in cfg.show_seeds
+        pairs_stack.png    : the same triptychs of cfg.show_seeds stacked in one figure
+        diff_overview.png  : difference maps of ALL seeds in one grid
+    """
+
+    os.makedirs(cfg.out_dir, exist_ok=True)
+    for s in cfg.show_seeds:
+        save_pair_figure(s, cfg)
+    save_stack_figure(cfg)
+    save_overview_figure(cfg)
+    print(f"Saved figures in {(cfg.out_dir)}")
